@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Users, RefreshCw, ArrowLeft, Trophy, Power, Trash2, AlertTriangle } from 'lucide-react';
+import {
+  Crown, Users, RefreshCw, ArrowLeft, Trophy,
+  Power, Trash2, AlertTriangle, Shield, UserPlus, X,
+} from 'lucide-react';
 import api from '../api';
 
 const MAJORS = ['CEIT', 'Civil', 'EC', 'EP', 'Mech'];
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ user }) {
   const [data, setData] = useState(null);
   const [tab, setTab] = useState('WHOLE');
 
@@ -14,9 +17,27 @@ export default function AdminDashboard() {
   const [confirmText, setConfirmText] = useState('');
   const [resetting, setResetting] = useState(false);
 
+  // Manage Admins Modal States
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [admins, setAdmins] = useState([]);
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [adminMsg, setAdminMsg] = useState({ type: '', text: '' });
+  const [adminLoading, setAdminLoading] = useState(false);
+
+  const currentUserId = user?.id || user?._id;
+
   const fetchResults = async () => {
     const res = await api.get('/admin/results');
     setData(res.data);
+  };
+
+  const fetchAdmins = async () => {
+    try {
+      const res = await api.get('/admin/admins');
+      setAdmins(res.data.admins);
+    } catch {
+      setAdminMsg({ type: 'error', text: 'Could not load admin list.' });
+    }
   };
 
   useEffect(() => {
@@ -24,6 +45,40 @@ export default function AdminDashboard() {
     const interval = setInterval(fetchResults, 10000);
     return () => clearInterval(interval);
   }, []);
+
+  const openAdminModal = () => {
+    setAdminMsg({ type: '', text: '' });
+    setNewAdminEmail('');
+    setShowAdminModal(true);
+    fetchAdmins();
+  };
+
+  const handleAddAdmin = async (e) => {
+    e.preventDefault();
+    setAdminLoading(true);
+    setAdminMsg({ type: '', text: '' });
+    try {
+      const res = await api.post('/admin/admins', { email: newAdminEmail });
+      setAdminMsg({ type: 'success', text: res.data.message });
+      setNewAdminEmail('');
+      fetchAdmins();
+    } catch (err) {
+      setAdminMsg({ type: 'error', text: err.response?.data?.message || 'Failed to add admin.' });
+    } finally {
+      setAdminLoading(false);
+    }
+  };
+
+  const handleRemoveAdmin = async (id) => {
+    setAdminMsg({ type: '', text: '' });
+    try {
+      const res = await api.delete(`/admin/admins/${id}`);
+      setAdminMsg({ type: 'success', text: res.data.message });
+      fetchAdmins();
+    } catch (err) {
+      setAdminMsg({ type: 'error', text: err.response?.data?.message || 'Failed to remove admin.' });
+    }
+  };
 
   const toggleSetting = async (key) => {
     const updated = { [key]: !data.settings[key] };
@@ -108,12 +163,18 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={fetchResults}
               className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-sm flex items-center gap-2 hover:bg-white/10"
             >
               <RefreshCw className="w-4 h-4" /> Refresh
+            </button>
+            <button
+              onClick={openAdminModal}
+              className="px-4 py-2 rounded-xl bg-amber-400/10 border border-amber-400/30 text-amber-300 text-sm font-semibold flex items-center gap-2 hover:bg-amber-400/20 transition"
+            >
+              <Shield className="w-4 h-4" /> Manage Admins
             </button>
             <button
               onClick={() => setShowResetModal(true)}
@@ -205,6 +266,91 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Manage Admins Modal */}
+      {showAdminModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-[#0f1021] border border-amber-400/30 p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5 text-amber-400">
+                <Shield className="w-6 h-6" />
+                <h3 className="text-xl font-bold">Manage Admins</h3>
+              </div>
+              <button
+                onClick={() => setShowAdminModal(false)}
+                className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-slate-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {adminMsg.text && (
+              <div className={`p-3 rounded-xl text-xs font-medium border ${
+                adminMsg.type === 'error'
+                  ? 'bg-red-500/10 border-red-500/30 text-red-300'
+                  : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+              }`}>
+                {adminMsg.text}
+              </div>
+            )}
+
+            {/* Add Admin Form */}
+            <form onSubmit={handleAddAdmin} className="flex gap-2">
+              <input
+                type="email"
+                required
+                placeholder="Enter registered Gmail..."
+                value={newAdminEmail}
+                onChange={(e) => setNewAdminEmail(e.target.value)}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 focus:border-amber-400 focus:outline-none text-sm"
+              />
+              <button
+                disabled={adminLoading}
+                className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-black font-bold text-sm flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <UserPlus className="w-4 h-4" /> Add
+              </button>
+            </form>
+
+            {/* Current Admins List */}
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              <p className="text-xs uppercase tracking-wider text-slate-400 font-semibold">
+                Current Admins ({admins.length})
+              </p>
+              {admins.map((a) => {
+                const isMe = a._id === currentUserId;
+                return (
+                  <div
+                    key={a._id}
+                    className="flex items-center justify-between p-3 rounded-xl bg-white/[0.04] border border-white/10"
+                  >
+                    <div>
+                      <p className="text-sm font-bold flex items-center gap-2">
+                        {a.name}
+                        {isMe && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300">
+                            You
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-slate-400">{a.email}</p>
+                    </div>
+
+                    {!isMe && (
+                      <button
+                        onClick={() => handleRemoveAdmin(a._id)}
+                        className="px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-400 text-xs font-semibold hover:bg-red-500/20"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Reset Confirmation Modal */}
       {showResetModal && (

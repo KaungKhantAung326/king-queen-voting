@@ -39,7 +39,7 @@ export default function App() {
         />
         <Route
           path="/admin"
-          element={user?.role === 'admin' ? <AdminDashboard /> : <Navigate to="/" />}
+          element={user?.role === 'admin' ? <AdminDashboard user={user} /> : <Navigate to="/" />}
         />
       </Routes>
     </BrowserRouter>
