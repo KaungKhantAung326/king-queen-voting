@@ -3,4 +3,5 @@ node_modules/
 backend/.env
 frontend/.env
 frontend/dist/
+start.bat
 .DS_Store
